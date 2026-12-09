@@ -24,6 +24,10 @@ CREATE TABLE IF NOT EXISTS claims (
 @contextmanager
 def get_conn():
     with psycopg.connect(settings.database_url, row_factory=dict_row, connect_timeout=3) as conn:
+        # Make sure the table exists on every connection, not only at startup.
+        # If the database is replaced by an empty one, the app keeps working
+        # and simply shows no claims.
+        conn.execute(SCHEMA)
         yield conn
 
 
