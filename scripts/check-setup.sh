@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Checks that everything Day 1 needs is installed and working.
-# Usage (from the repo folder): bash scripts/check-setup.sh
+# Checks that your Google Cloud workspace is ready.
+# Run in Cloud Shell, from the fde folder: bash scripts/check-setup.sh
 ok=0
+ZONE=asia-south1-a
+REGION=asia-south1
 
 check () {
   local name="$1"; shift
@@ -13,15 +15,15 @@ check () {
   fi
 }
 
-PY=python3
-command -v python3 >/dev/null 2>&1 || PY=python
+PROJECT=$(gcloud config get-value project 2>/dev/null)
 
 echo "Checking your setup..."
-check "Docker is running"            docker info
-check "kind is installed"            kind version
-check "kubectl is installed"         kubectl version --client
-check "Python 3.10 or newer"         $PY -c "import sys; assert sys.version_info >= (3, 10)"
-check "Python package httpx"         $PY -c "import httpx"
+check "A project is selected (${PROJECT:-none})"  test -n "$PROJECT"
+check "Docker works"                               docker info
+check "Cluster fde exists"                         gcloud container clusters describe fde --zone "$ZONE"
+check "kubectl can reach the cluster"              kubectl get nodes
+check "Image registry claimdesk exists"            gcloud artifacts repositories describe claimdesk --location "$REGION"
+check "Python package httpx"                       python3 -c "import httpx"
 
 echo
 if [ $ok -eq 0 ]; then

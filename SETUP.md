@@ -1,130 +1,123 @@
-# Setup: get your machine ready for Day 1
+# Setup: your Google Cloud workspace for the program
 
-You need four things: **Docker**, **kind** (Kubernetes on your laptop), **kubectl** (the command that talks to Kubernetes) and **Python** with one small package.
+Everything in this program runs on **Google Cloud (GCP)** in your own account. You type all commands in **Cloud Shell**, a terminal inside your browser that already has Docker, kubectl and gcloud installed. You install nothing on your laptop.
 
-There are two ways to get them:
+You will create:
 
-- **Option A, your own laptop (do this first).** You probably already have Docker from Round 1, so this takes about 15 minutes.
-- **Option B, GitHub Codespaces (backup).** If your laptop setup is not working after 15 minutes, use this so you are not blocked. A mentor will help you fix your laptop later.
+- your own **Kubernetes cluster** (GKE) called `fde`, with 2 small machines, in Mumbai;
+- your own **image registry** (Artifact Registry) called `claimdesk`, where your app's images are stored;
+- a small **Python space** for helper scripts.
+
+**Time:** about 20 minutes, most of it waiting for the cluster.
 
 ---
 
-## Option A: your own laptop
+## 1. Open Cloud Shell
 
-Do the steps for your computer: **Mac** or **Windows**. Run each command, one line at a time.
+1. Sign in to https://console.cloud.google.com with the Google account you use for this program.
+2. At the top of the page, pick your project in the project selector. Note its **Project ID** (shown in the selector, for example `fde-priya-12345`).
+3. Click the **Activate Cloud Shell** button (the `>_` icon, top right). A terminal opens at the bottom of the page. Click **Authorize** if asked.
 
-### 1. Check Docker
+Tip: click the **Open in new window** icon on the Cloud Shell bar to get a full-size terminal.
 
-Open Docker Desktop and wait until it says it is running. Then, in a terminal (Mac: **Terminal**; Windows: **PowerShell**):
+## 2. Point Cloud Shell at your project
 
-```
-docker run --rm hello-world
-```
-
-You should see **"Hello from Docker!"**. If not, see "If a check fails" below.
-
-### 2. Install kind and kubectl
-
-**Mac** (needs Homebrew; get it from brew.sh if `brew --version` fails):
+Replace `YOUR_PROJECT_ID` with your Project ID:
 
 ```
-brew install kind kubectl
+gcloud config set project YOUR_PROJECT_ID
+gcloud config get-value project
 ```
 
-**Windows** (PowerShell):
+The second line prints your Project ID.
+
+## 3. Switch on the services we use
 
 ```
-winget install -e --id Kubernetes.kind
-winget install -e --id Kubernetes.kubectl
+gcloud services enable container.googleapis.com artifactregistry.googleapis.com
 ```
 
-Close PowerShell and open it again so it finds the new commands.
+Takes 1 to 2 minutes. It ends with "Operation ... finished successfully".
 
-**Check:** `kind version` and `kubectl version --client` both print a version number.
+## 4. Create your Kubernetes cluster
 
-### 3. Get the code
+```
+gcloud container clusters create fde --zone asia-south1-a --num-nodes 2 --machine-type e2-standard-2
+```
+
+This takes **5 to 8 minutes**. Leave it running and do steps 5 to 7 in a second Cloud Shell tab: click the **+** on the Cloud Shell bar.
+
+## 5. Get the code (in the new tab)
 
 ```
 git clone https://github.com/ayushrajsd/k-square-learner-repo fde
 cd fde
 ```
 
-### 4. Python and its one package
-
-This makes a private Python space inside the project folder.
-
-**Mac:**
+## 6. Python space for helper scripts
 
 ```
-python3 -m venv .venv
-source .venv/bin/activate
+python3 -m venv ~/fde-venv
+source ~/fde-venv/bin/activate
 pip install -r claims-app/requirements-dev.txt
 ```
 
-**Windows (PowerShell):**
+Your prompt now starts with `(fde-venv)`. **In every new Cloud Shell tab**, run `cd ~/fde` and `source ~/fde-venv/bin/activate` first.
+
+## 7. Create your image registry
 
 ```
-py -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r claims-app/requirements-dev.txt
+gcloud artifacts repositories create claimdesk --repository-format=docker --location=asia-south1
+gcloud auth configure-docker asia-south1-docker.pkg.dev --quiet
 ```
 
-If Windows says running scripts is disabled, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, answer Y, and try again.
+The first line creates the registry; the second lets Docker push to it.
 
-**Every time you open a new terminal** for this program, go to the `fde` folder and run the activate line again (Mac: `source .venv/bin/activate`; Windows: `.venv\Scripts\Activate.ps1`). Your prompt then starts with `(.venv)`.
+## 8. Connect kubectl to your cluster
 
-### 5. Run the check
-
-**Mac (or Windows with Git Bash):**
+When step 4 has finished (back in the first tab, it shows your cluster with STATUS RUNNING):
 
 ```
-bash scripts/check-setup.sh
-```
-
-**Windows PowerShell:** run these four and check each one works:
-
-```
-docker info
-kind version
-kubectl version --client
-python -c "import httpx; print('httpx ok')"
-```
-
-### 6. Create your Kubernetes cluster
-
-```
-kind create cluster --name fde
+gcloud container clusters get-credentials fde --zone asia-south1-a
 kubectl get nodes
 ```
 
-The first command takes 1 to 3 minutes. You should see **fde-control-plane** with STATUS **Ready**.
+You should see **2 nodes** with STATUS **Ready**.
 
-**Done. Post "ready" in the cohort channel.**
+## 9. Run the check
+
+```
+cd ~/fde
+bash scripts/check-setup.sh
+```
+
+All lines should say **OK**. **Post "ready" in the cohort channel.**
 
 ---
 
-## Option B: GitHub Codespaces (backup)
+## Every day: starting and stopping
 
-Codespaces gives you a ready computer in your browser with everything installed.
-
-1. Sign in to GitHub and open https://github.com/ayushrajsd/k-square-learner-repo
-2. Click the green **Code** button, then the **Codespaces** tab, then **Create codespace on main**.
-   If you are offered a machine type, pick **4-core**.
-3. Wait 3 to 5 minutes. When the terminal at the bottom shows "Setup finished", run:
+Your cluster's machines cost money while they run. At the **end of each day**, scale them to zero:
 
 ```
-bash scripts/check-setup.sh
-kind create cluster --name fde
-kubectl get nodes
+gcloud container clusters resize fde --zone asia-south1-a --num-nodes 0 --quiet
 ```
 
-You should see all checks **OK** and the node **Ready**. Post "ready (Codespaces)" in the cohort channel.
+At the **start of the next day**, bring them back (takes 2 to 3 minutes):
 
-**Good to know:**
+```
+gcloud container clusters resize fde --zone asia-south1-a --num-nodes 2 --quiet
+```
 
-- Your personal GitHub account includes free Codespaces hours each month, enough for a few days of this program. Use it as a backup while you fix your laptop, not for the whole program.
-- A Codespace stops by itself after 30 minutes without use. To stop it yourself: github.com/codespaces, then the three dots next to it, then **Stop codespace**. Your files are kept.
-- When you open it again, start the cluster again if `kubectl get nodes` fails: `kind create cluster --name fde`.
+Scaling to zero removes everything running in the cluster. Your code, your images and the cluster itself are kept.
+
+**Cloud Shell sessions end** after about an hour without use. Your files are kept. When you reopen it:
+
+```
+cd ~/fde
+source ~/fde-venv/bin/activate
+gcloud container clusters get-credentials fde --zone asia-south1-a
+```
 
 ---
 
@@ -132,11 +125,12 @@ You should see all checks **OK** and the node **Ready**. Post "ready (Codespaces
 
 | What you see | What to do |
 |---|---|
-| `Cannot connect to the Docker daemon` | Open Docker Desktop and wait until it is running. |
-| Docker Desktop on Windows asks for **WSL** | Follow its prompt to install or update WSL, restart the computer, and try again. If it still fails after 15 minutes, switch to Option B. |
-| Docker Desktop is not installed and you cannot install it (no admin rights) | Use Option B and tell a mentor. |
-| `kind` or `kubectl`: command not found | Close the terminal, open a new one, and try again. On Mac, check `brew install` finished without errors. |
-| `No module named httpx` | You forgot to activate the Python space. Go to the `fde` folder and run the activate line from step 4. |
-| `kind create cluster` is very slow or fails | Docker may not have enough memory. In Docker Desktop, Settings, Resources: give it at least 4 CPUs and 6 GB of memory. On a laptop with less than 8 GB of RAM, use Option B. |
+| `The project property is set to the empty string` or the wrong project | Run step 2 again with your Project ID. |
+| `Billing must be enabled` / `requires billing` | Your project has no active billing. Tell a mentor; do not create a new billing account yourself. |
+| `PERMISSION_DENIED` | You are in the wrong project, or your account lacks access. Check step 2, then tell a mentor. |
+| Cluster creation fails with a **quota** message | Try `--zone asia-south1-b`, and use that zone in every command after. Tell a mentor. |
+| `kubectl`: `connection refused` or `no configuration` | Run the `get-credentials` line from step 8 again. |
+| `No module named httpx` | Run `source ~/fde-venv/bin/activate` in this tab. |
+| `denied: Permission ... artifactregistry` when pushing an image | Run the `configure-docker` line from step 7 again. |
 
-Still stuck after 15 minutes? Switch to Option B, then post in the cohort channel with: what you ran, the error, and your computer (Mac or Windows, and its RAM).
+Still stuck after 15 minutes? Post in the cohort channel with: the command, the full error, and your Project ID.
