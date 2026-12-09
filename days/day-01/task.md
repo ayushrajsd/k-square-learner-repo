@@ -5,6 +5,13 @@
 **Start:** `git checkout day-01-start` (the app plus a basic Dockerfile).
 **Time:** about 3 hours.
 
+## Step 0: setup (first 15 minutes)
+
+Follow [SETUP.md](../../SETUP.md). You are ready when the check passes and `kubectl get nodes` shows your `fde` node as Ready.
+If your laptop is not ready after 15 minutes, use Option B (Codespaces) from SETUP.md and carry on; a mentor will help you fix your laptop later.
+
+All commands below run from the `claims-app` folder, with your Python space active.
+
 ## What to build
 
 1. **A production-ready image.** Fix the Dockerfile in `claims-app/` so that:

@@ -1,5 +1,7 @@
 # FDE Level-Up Program (Ksquare): code
 
+**New here? Start with [SETUP.md](SETUP.md)** to get your laptop (or a Codespace) ready.
+
 | Folder | What it is |
 |---|---|
 | `claims-app/` | ClaimDesk, the claims app for Meridian Mutual (Project 1, Days 1 to 22) |
