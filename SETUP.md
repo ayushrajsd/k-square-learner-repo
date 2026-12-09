@@ -34,10 +34,12 @@ The second line prints your Project ID.
 ## 3. Switch on the services we use
 
 ```
-gcloud services enable container.googleapis.com artifactregistry.googleapis.com
+gcloud services enable container.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com
 ```
 
-Takes 1 to 2 minutes. It ends with "Operation ... finished successfully".
+One command, one line. It switches on Kubernetes, the image registry and Cloud Build (which builds images on Google's machines and stores them in your registry). Takes 1 to 2 minutes and ends with "Operation ... finished successfully".
+
+Do this on setup day, not in class: a newly switched-on service can take a few minutes before it works everywhere.
 
 ## 4. Create your Kubernetes cluster
 
@@ -68,10 +70,9 @@ Your prompt now starts with `(fde-venv)`. **In every new Cloud Shell tab**, run 
 
 ```
 gcloud artifacts repositories create claimdesk --repository-format=docker --location=asia-south1
-gcloud auth configure-docker asia-south1-docker.pkg.dev --quiet
 ```
 
-The first line creates the registry; the second lets Docker push to it.
+This creates the registry where your app's image will live. Cloud Build puts images there for you, so you never run `docker push` in this program.
 
 ## 8. Connect kubectl to your cluster
 
@@ -131,6 +132,8 @@ gcloud container clusters get-credentials fde --zone asia-south1-a
 | Cluster creation fails with a **quota** message | Try `--zone asia-south1-b`, and use that zone in every command after. Tell a mentor. |
 | `kubectl`: `connection refused` or `no configuration` | Run the `get-credentials` line from step 8 again. |
 | `No module named httpx` | Run `source ~/fde-venv/bin/activate` in this tab. |
-| `denied: Permission ... artifactregistry` when pushing an image | Run the `configure-docker` line from step 7 again. |
+| `PERMISSION_DENIED` right after switching on a service (step 3) | Wait 2 to 5 minutes and try again. New services take a few minutes to work everywhere. |
+| `docker push` says `connection refused` | Cloud Shell's Docker cannot reach the registry. Use `gcloud builds submit` instead, as in the Day 1 task. |
+| Cloud Build fails with `PERMISSION_DENIED` after 5 minutes | Your account needs the Owner role on your project. Tell a mentor. |
 
 Still stuck after 15 minutes? Post in the cohort channel with: the command, the full error, and your Project ID.

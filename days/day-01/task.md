@@ -27,11 +27,12 @@ All commands below run from `~/fde/claims-app`. Wherever you see `YOUR_PROJECT_I
    - only the files the app needs are copied (add a `.dockerignore`);
    - the app runs as a non-root user;
    - Docker can tell if the app is alive (a `HEALTHCHECK` that calls `/health`).
-2. **Push the image to your registry:**
+2. **Build and check it locally, then send it to your registry:**
    ```
-   docker build -t asia-south1-docker.pkg.dev/YOUR_PROJECT_ID/claimdesk/claimdesk:day1 .
-   docker push asia-south1-docker.pkg.dev/YOUR_PROJECT_ID/claimdesk/claimdesk:day1
+   docker build -t claimdesk:day1 .
+   gcloud builds submit --tag asia-south1-docker.pkg.dev/YOUR_PROJECT_ID/claimdesk/claimdesk:day1 .
    ```
+   The first line builds the image in Cloud Shell, so you can check its size and user. The second sends your folder to Google's Cloud Build, which builds the same image on Google's machines and stores it in your registry (1 to 2 minutes, ends with `SUCCESS`). We use Cloud Build because `docker push` from Cloud Shell to the registry is blocked.
 3. **Kubernetes files** in `claims-app/k8s/`:
    - a Secret with the database password and a ConfigMap with `APP_ENV`;
    - Postgres: a Deployment and a Service;

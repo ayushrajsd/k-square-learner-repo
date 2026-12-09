@@ -23,6 +23,7 @@ check "Docker works"                               docker info
 check "Cluster fde exists"                         gcloud container clusters describe fde --zone "$ZONE"
 check "kubectl can reach the cluster"              kubectl get nodes
 check "Image registry claimdesk exists"            gcloud artifacts repositories describe claimdesk --location "$REGION"
+check "Cloud Build is switched on"                 sh -c "gcloud services list --enabled --format='value(config.name)' | grep -q cloudbuild.googleapis.com"
 check "Python package httpx"                       python3 -c "import httpx"
 
 echo
