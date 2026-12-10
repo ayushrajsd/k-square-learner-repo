@@ -1,6 +1,6 @@
 # FDE Level-Up Program (Ksquare): code
 
-**New here? Start with [SETUP.md](SETUP.md)** to set up your Google Cloud workspace (Cloud Shell, your cluster and your image registry).
+**New here? Start with [SETUP.md](SETUP.md)** to set up your Google Cloud workspace (your VM, your cluster and your image registry).
 
 | Folder | What it is |
 |---|---|

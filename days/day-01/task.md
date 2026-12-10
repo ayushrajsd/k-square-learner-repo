@@ -2,14 +2,14 @@
 
 **Client situation.** Meridian Mutual's IT head, Ramesh Iyer: "Your claims app runs on your laptop. Ours has to run for 40 claims handlers, every working day. Show me it can."
 
-**Where you work:** Cloud Shell, in your own Google Cloud project.
+**Where you work:** the terminal of your VM (`fde-vm`), in your own Google Cloud project. Open it with the **SSH** button in Compute Engine, VM instances.
 **Time:** about 2.5 hours.
 
 ## Step 0: get ready (5 minutes)
 
-**Setup not done yet?** Follow [SETUP.md](../../SETUP.md) first (about 30 minutes, most of it waiting for the cluster). You are ready when `bash scripts/check-setup.sh` shows all OK and `kubectl get nodes` shows 2 nodes Ready. Then continue below.
+**Setup not done yet?** Follow [SETUP.md](../../SETUP.md) first (about 40 minutes, much of it waiting). You are ready when `bash scripts/check-setup.sh` shows all OK and `kubectl get nodes` shows 2 nodes Ready. Then continue below.
 
-**Setup already done?** Skip SETUP.md. Start your machines and open your workspace, one command at a time:
+**Setup already done?** Skip SETUP.md. In the Google Cloud website, open **Compute Engine**, then **VM instances**. Tick `fde-vm`, click **Start**, wait for the green tick, then click **SSH**. In the VM terminal, run one command at a time:
 
 ```
 gcloud container clusters resize fde --zone asia-south1-a --num-nodes 2 --quiet
@@ -17,14 +17,6 @@ gcloud container clusters resize fde --zone asia-south1-a --num-nodes 2 --quiet
 
 ```
 cd ~/fde
-```
-
-```
-source ~/fde-venv/bin/activate
-```
-
-```
-gcloud container clusters get-credentials fde --zone asia-south1-a
 ```
 
 ```
@@ -45,7 +37,7 @@ All commands below run from `~/fde/claims-app`. Wherever you see `YOUR_PROJECT_I
 
 ## What to build
 
-**How to edit files:** click **Open Editor** on the Cloud Shell bar. It opens a code editor in the browser on the same files. Click **Open Terminal** to go back.
+**How to edit files:** `nano FILENAME` opens a file in the terminal. Use the arrow keys to move, type to change, **Ctrl + O** then **Enter** to save, and **Ctrl + X** to close. To create a new file, use `nano` with the new name.
 
 1. **First, measure the starter image.** Before you change anything, build the starter Dockerfile:
    ```
@@ -77,7 +69,7 @@ All commands below run from `~/fde/claims-app`. Wherever you see `YOUR_PROJECT_I
    ```
    docker build -t claimdesk:day1 .
    ```
-   This builds your fixed image in Cloud Shell, so you can check its size and user.
+   This builds your fixed image on your VM, so you can check its size and user.
    ```
    docker images
    ```
@@ -86,11 +78,15 @@ All commands below run from `~/fde/claims-app`. Wherever you see `YOUR_PROJECT_I
    docker run --rm claimdesk:day1 whoami
    ```
    This starts the image once and prints the user it runs as. It should not say `root`.
+   Now send it to your registry. First give the image its full registry address (a second name for the same image):
    ```
-   gcloud builds submit --tag asia-south1-docker.pkg.dev/YOUR_PROJECT_ID/claimdesk/claimdesk:day1 .
+   docker tag claimdesk:day1 asia-south1-docker.pkg.dev/$(gcloud config get-value project)/claimdesk/claimdesk:day1
    ```
-   This sends your folder to Google's Cloud Build, which builds the same image on Google's machines and stores it in your registry (1 to 2 minutes, ends with `SUCCESS`). We use Cloud Build because `docker push` from Cloud Shell to the registry is blocked. If it says `PERMISSION_DENIED`, wait 2 to 5 minutes and run it again: a newly switched-on service takes a few minutes to work everywhere.
-3. **Kubernetes files.** The starter files are in `claims-app/k8s/`, the same ones shown in class. Open each one in the editor and read its comments. There are **3 TODO lines** to complete:
+   ```
+   docker push asia-south1-docker.pkg.dev/$(gcloud config get-value project)/claimdesk/claimdesk:day1
+   ```
+   The push uploads the image to your registry in Mumbai and ends with a `digest: sha256:...` line. If it says `unauthenticated` or `denied`, run `gcloud auth configure-docker asia-south1-docker.pkg.dev --quiet` and push again.
+3. **Kubernetes files.** The starter files are in `claims-app/k8s/`, the same ones shown in class. Open each one with `nano` (for example `nano k8s/config.yaml`) and read its comments. There are **3 TODO lines** to complete:
    - `k8s/config.yaml` (a ConfigMap and a Secret): **TODO 1**, choose a database password and put it in both places marked `CHANGE_ME`. Use only letters and numbers.
    - `k8s/postgres.yaml` (the database): complete already. Read it; nothing to change.
    - `k8s/app.yaml` (the app): **TODO 2**, set `replicas` to 2. **TODO 3**, put your Project ID in the image address. This command does TODO 3 for you:
@@ -116,12 +112,9 @@ All commands below run from `~/fde/claims-app`. Wherever you see `YOUR_PROJECT_I
    ```
    kubectl port-forward svc/claimdesk 8080:80
    ```
-   port-forward keeps running in its tab; leave it open. Open a second Cloud Shell tab (the **+**) and run these there:
+   port-forward keeps running in this window; leave it open. Open a second terminal: click **SSH** on `fde-vm` again. Run these in the new window:
    ```
    cd ~/fde/claims-app
-   ```
-   ```
-   source ~/fde-venv/bin/activate
    ```
    ```
    python scripts/seed.py http://localhost:8080
@@ -130,7 +123,7 @@ All commands below run from `~/fde/claims-app`. Wherever you see `YOUR_PROJECT_I
    curl localhost:8080/claims
    ```
    You should see the 4 sample claims.
-5. **Break it on purpose** (second tab). Delete one app pod, using a NAME from `kubectl get pods`:
+5. **Break it on purpose** (second SSH window). Delete one app pod, using a NAME from `kubectl get pods`:
    ```
    kubectl delete pod NAME
    ```
@@ -144,11 +137,11 @@ All commands below run from `~/fde/claims-app`. Wherever you see `YOUR_PROJECT_I
    ```
    curl localhost:8080/claims
    ```
-   If curl says `Couldn't connect to server`, port-forward stopped (it does when the pod it was attached to is deleted). Run it again in the first tab, then repeat the curl.
+   If curl says `Couldn't connect to server`, port-forward stopped (it does when the pod it was attached to is deleted). Run it again in the first SSH window, then repeat the curl.
 
 ## Show that it works
 
-Write your notes in `~/fde/days/day-01/notes.md` (create the file in the editor) with:
+Keep notes as you go (in a text file on your laptop, or anywhere you like). You hand them in at the end. Your notes answer three things:
 - the size of your image before and after (from `docker images`), and the user it runs as (`docker run --rm claimdesk:day1 whoami`);
 - the output of `kubectl get pods -o wide` before and after you delete one app pod, and one sentence on what happened (look at the NODE column too);
 - what happened to the claims when you deleted the Postgres pod, and why (you will fix this on Days 2 and 4).
@@ -161,13 +154,29 @@ Write your notes in `~/fde/days/day-01/notes.md` (create the file in the editor)
 - [ ] `GET /claims` through port-forward returns the 4 sample claims
 - [ ] A deleted app pod is replaced without you doing anything
 - [ ] `notes.md` answers the three questions above
+- [ ] Your work is in your own copy of the repo on GitHub (next section)
+
+## Hand in your work (on github.com, about 5 minutes)
+
+You do this in your browser, on your own copy (fork) of the repo, not in the VM terminal. If you have not made your fork yet, see "Your own copy on GitHub" in SETUP.md.
+
+1. Open your fork: `https://github.com/YOUR_GITHUB_USERNAME/k-square-learner-repo`.
+2. **Your notes:** click **Add file**, then **Create new file**. Name it `days/day-01/notes.md`, paste your notes, and click **Commit changes**.
+3. **Your Dockerfile:** open `claims-app/Dockerfile`, click the pencil icon (**Edit**), replace everything with your Dockerfile, and click **Commit changes**. To copy it: run `cat Dockerfile` in the VM terminal, and select the text it prints with your mouse: in the SSH window, selecting text copies it. (Do not press Ctrl + C in the terminal: there it stops a command.)
+4. **Your .dockerignore:** click **Add file**, then **Create new file**. Name it `claims-app/.dockerignore`, paste yours (copy it the same way, with `cat .dockerignore`), and click **Commit changes**.
+5. **Your app.yaml:** open `claims-app/k8s/app.yaml`, click the pencil icon, replace everything with yours (`cat k8s/app.yaml`), and click **Commit changes**. If the file is not in your fork, use **Add file**, then **Create new file**, with the name `claims-app/k8s/app.yaml`. Do not upload `config.yaml`: it holds your password.
+6. Share the link to your fork as your program team asks.
 
 ## Before you log off
 
-Scale your cluster to zero so it does not cost money overnight (see "Every day" in SETUP.md):
+Stop your cluster's machines and your VM so they do not cost money overnight (see "Every day" in SETUP.md). Stop the port-forward first (Ctrl + C in its window), then:
 
 ```
 gcloud container clusters resize fde --zone asia-south1-a --num-nodes 0 --quiet
+```
+
+```
+sudo poweroff
 ```
 
 ## If you are stuck
