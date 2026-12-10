@@ -3,20 +3,43 @@
 **Client situation.** Meridian Mutual's IT head, Ramesh Iyer: "Your claims app runs on your laptop. Ours has to run for 40 claims handlers, every working day. Show me it can."
 
 **Where you work:** Cloud Shell, in your own Google Cloud project.
-**Time:** about 3 hours.
+**Time:** about 2.5 hours.
 
-## Step 0: setup (first 20 minutes)
+## Step 0: get ready (5 minutes)
 
-Follow [SETUP.md](../../SETUP.md). You are ready when `bash scripts/check-setup.sh` shows all OK and `kubectl get nodes` shows 2 nodes Ready.
+**Setup not done yet?** Follow [SETUP.md](../../SETUP.md) first (about 30 minutes, most of it waiting for the cluster). You are ready when `bash scripts/check-setup.sh` shows all OK and `kubectl get nodes` shows 2 nodes Ready. Then continue below.
 
-Then:
+**Setup already done?** Skip SETUP.md. Start your machines and open your workspace, one command at a time:
+
+```
+gcloud container clusters resize fde --zone asia-south1-a --num-nodes 2 --quiet
+```
 
 ```
 cd ~/fde
-git checkout day-01-start
-cd claims-app
+```
+
+```
 source ~/fde-venv/bin/activate
 ```
+
+```
+gcloud container clusters get-credentials fde --zone asia-south1-a
+```
+
+```
+git fetch --tags --force
+```
+
+```
+git checkout day-01-start
+```
+
+```
+cd claims-app
+```
+
+You are ready when `kubectl get nodes` shows 2 nodes Ready. If anything fails, run `bash ~/fde/scripts/check-setup.sh` and see [SETUP.md](../../SETUP.md).
 
 All commands below run from `~/fde/claims-app`. Wherever you see `YOUR_PROJECT_ID`, use your own Project ID (`gcloud config get-value project` prints it).
 
@@ -30,14 +53,19 @@ All commands below run from `~/fde/claims-app`. Wherever you see `YOUR_PROJECT_I
 2. **Build and check it locally, then send it to your registry:**
    ```
    docker build -t claimdesk:day1 .
+   ```
+   This builds the image in Cloud Shell, so you can check its size and user.
+   ```
    gcloud builds submit --tag asia-south1-docker.pkg.dev/YOUR_PROJECT_ID/claimdesk/claimdesk:day1 .
    ```
-   The first line builds the image in Cloud Shell, so you can check its size and user. The second sends your folder to Google's Cloud Build, which builds the same image on Google's machines and stores it in your registry (1 to 2 minutes, ends with `SUCCESS`). We use Cloud Build because `docker push` from Cloud Shell to the registry is blocked.
+   This sends your folder to Google's Cloud Build, which builds the same image on Google's machines and stores it in your registry (1 to 2 minutes, ends with `SUCCESS`). We use Cloud Build because `docker push` from Cloud Shell to the registry is blocked. If it says `PERMISSION_DENIED`, wait 2 to 5 minutes and run it again: a newly switched-on service takes a few minutes to work everywhere.
 3. **Kubernetes files** in `claims-app/k8s/`:
    - a Secret with the database password and a ConfigMap with `APP_ENV`;
    - Postgres: a Deployment and a Service;
    - the app: a Deployment with 2 copies (replicas) that uses your image from the registry, and a Service.
 4. **Deploy and prove it.** Apply the files, open the app with `kubectl port-forward svc/claimdesk 8080:80`, and in a second Cloud Shell tab add the sample claims with `python scripts/seed.py http://localhost:8080`.
+   - port-forward keeps running in its tab; leave it open. In the second tab, run `cd ~/fde/claims-app` and `source ~/fde-venv/bin/activate` first.
+   - If port-forward stops (it does when the pod it was attached to is deleted), run it again in the first tab.
 
 ## Show that it works
 
