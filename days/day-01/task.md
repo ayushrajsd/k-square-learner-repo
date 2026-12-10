@@ -9,7 +9,7 @@
 
 **Setup not done yet?** Follow [SETUP.md](../../SETUP.md) first (about 40 minutes, much of it waiting). You are ready when `bash scripts/check-setup.sh` shows all OK and `kubectl get nodes` shows 2 nodes Ready. Then continue below.
 
-**Setup already done?** Skip SETUP.md. In the Google Cloud website, open **Compute Engine**, then **VM instances**. Tick `fde-vm`, click **Start**, wait for the green tick, then click **SSH**. In the VM terminal, run one command at a time:
+**Setup already done?** Skip SETUP.md. In the Google Cloud website, open **Compute Engine**, then **VM instances**. Tick `fde-vm`, click **Start / Resume**, wait for the green tick, then click **SSH**. In the VM terminal, run one command at a time:
 
 ```
 gcloud container clusters resize fde --zone asia-south1-a --num-nodes 2 --quiet
@@ -157,6 +157,8 @@ Keep notes as you go (in a text file on your laptop, or anywhere you like). You 
 - [ ] Your work is in your own copy of the repo on GitHub (next section)
 
 ## Hand in your work (on github.com, about 5 minutes)
+
+**How this is graded:** the AI Companion grades your Day 1 work from your fork: `days/day-01/notes.md` and the files below. Use these exact file names: a missing file has nothing to grade.
 
 You do this in your browser, on your own copy (fork) of the repo, not in the VM terminal. If you have not made your fork yet, see "Your own copy on GitHub" in SETUP.md.
 
