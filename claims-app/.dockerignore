@@ -1,0 +1,43 @@
+ 
+# Git files
+.git
+.gitignore
+ 
+# Environment variables and secrets
+.env
+.env.*
+*.pem
+*.key
+ 
+# Python virtual environments
+.venv
+venv
+env
+ 
+# Python cache files
+__pycache__
+*.py[cod]
+*.pyo
+ 
+# Testing and coverage
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+ 
+# IDE and editor files
+.vscode
+.idea
+ 
+# OS-generated files
+.DS_Store
+Thumbs.db
+ 
+# Logs
+*.log
+ 
+# Docker-related files not needed by the application
+docker-compose.yml
+ 
+ 
