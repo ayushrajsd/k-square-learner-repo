@@ -437,9 +437,9 @@ Verify:
 - [x] Logged in to Docker Hub.
 - [x] Tagged the ClaimDesk image for Docker Hub.
 
-- [ ] Confirm successful Docker Hub push.
-- [ ] Verify the repository on Docker Hub.
-- [ ] Confirm successful image pull.
+- [x] Confirm successful Docker Hub push.
+- [x] Verify the repository on Docker Hub.
+- [x] Confirm successful image pull.
 
 ---
 
