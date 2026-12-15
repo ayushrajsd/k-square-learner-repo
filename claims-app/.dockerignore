@@ -1,8 +1,32 @@
-.git
+
+# Git
+.git/
+.gitignore
+
+# Tests
 tests/
+
+# Kubernetes manifests
 k8s/
+
+# Python cache
 __pycache__/
-*.pyc
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+
+# Environment variables and secrets
 .env
 .env.*
+
+# Original Dockerfile
 Dockerfile.original
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db

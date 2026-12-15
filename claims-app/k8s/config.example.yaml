@@ -1,0 +1,23 @@
+# Settings for ClaimDesk, given to the app from outside the image.
+#
+# Before deploying, replace ChangeMe123456 in BOTH places below with the same
+# letters-and-numbers-only database password.
+
+# Settings that are not secret.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: claimdesk-config
+data:
+  APP_ENV: "dev"
+---
+# Example Secret. Keep real credentials in the ignored config.yaml file.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: claimdesk-secret
+type: Opaque
+stringData:
+  POSTGRES_PASSWORD: "ChangeMe123456"
+  # Format: postgresql://USER:PASSWORD@HOST:PORT/DATABASE
+  DATABASE_URL: "postgresql://claims:ChangeMe123456@postgres:5432/claims"
