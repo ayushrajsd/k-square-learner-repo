@@ -1,48 +1,17 @@
-<<<<<<< HEAD
+.git
 
-# Git
-.git/
-.gitignore
-
-# Tests
 tests/
 
-# Kubernetes manifests
 k8s/
 
-# Python cache
 __pycache__/
-*.py[cod]
 
-# Virtual environments
-.venv/
-venv/
+*.pyc
 
-# Environment variables and secrets
 .env
+
 .env.*
 
-# Original Dockerfile
 Dockerfile.original
 
-# Logs
-*.log
 
-# OS files
-.DS_Store
-Thumbs.db
-=======
-# Only the app goes into the image: no Git history, tests, secrets or caches.
-.git
-.gitignore
-.env
-.venv
-__pycache__/
-*.pyc
-.pytest_cache/
-tests/
-k8s/
-Dockerfile
-.dockerignore
-README.md
->>>>>>> upstream/main
