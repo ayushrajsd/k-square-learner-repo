@@ -1,0 +1,10 @@
+# Settings that are not secret.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: claimdesk-config
+data:
+  APP_ENV: "dev"
+# The database URL is secret. It is no longer written in this file (which is
+# in Git): Terraform makes the password, and scripts/db-secret.sh puts the
+# URL into the cluster as the Secret "claimdesk-secret".

@@ -1,41 +1,53 @@
+<<<<<<< HEAD
 # The claims app: copies of ClaimDesk behind one Service.
 
 # The Deployment: "keep N copies of the app running".
+=======
+# The claims app: 2 copies behind one Service.
+>>>>>>> upstream/main
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: claimdesk
 spec:
+<<<<<<< HEAD
   replicas: 2                # two copies, so one can fail while the other serves
+=======
+  replicas: 2
+>>>>>>> upstream/main
   selector:
     matchLabels:
-      app: claimdesk         # manage the pods that carry this label
+      app: claimdesk
   template:
     metadata:
       labels:
-        app: claimdesk       # every pod made from this template gets the label
+        app: claimdesk
     spec:
       containers:
         - name: claimdesk
+<<<<<<< HEAD
           image: 945752100047.dkr.ecr.us-east-1.amazonaws.com/dev/claimdesk:latest
+=======
+          # Your image in your registry (ECR). Put your AWS account ID in place of
+          # YOUR_ACCOUNT_ID (the class script does it with one sed command).
+          image: YOUR_ACCOUNT_ID.dkr.ecr.ap-south-1.amazonaws.com/dev/claimdesk:day1
+>>>>>>> upstream/main
           ports:
-            - containerPort: 8000      # the app listens on port 8000
+            - containerPort: 8000
           env:
-            - name: APP_ENV            # read from the ConfigMap in config.yaml
+            - name: APP_ENV
               valueFrom:
                 configMapKeyRef:
                   name: claimdesk-config
                   key: APP_ENV
-            - name: DATABASE_URL       # read from the Secret in config.yaml
+            - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
                   name: claimdesk-secret
                   key: DATABASE_URL
-            - name: ENABLE_CRASH_ENDPOINT   # class demo only: turns on POST /admin/crash
+            - name: ENABLE_CRASH_ENDPOINT   # class demo only
               value: "true"
 ---
-# The Service: one fixed address. Requests on port 80 go to port 8000
-# on one of the pods with the label app: claimdesk.
 apiVersion: v1
 kind: Service
 metadata:
