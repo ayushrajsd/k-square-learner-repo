@@ -1,13 +1,17 @@
-# Only the app goes into the image: no Git history, tests, secrets or caches.
 .git
-.gitignore
-.env
-.venv
-__pycache__/
-*.pyc
-.pytest_cache/
+
 tests/
+
 k8s/
-Dockerfile
-.dockerignore
-README.md
+
+__pycache__/
+
+*.pyc
+
+.env
+
+.env.*
+
+Dockerfile.original
+
+

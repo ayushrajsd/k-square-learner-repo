@@ -1,4 +1,6 @@
-# FDE Level-Up Program (Ksquare): code
+# k-square-learner-repo
+
+## FDE Level-Up Program (Ksquare): code
 
 **New here?** Use the setup guide shared in the cohort channel. The program runs on AWS.
 

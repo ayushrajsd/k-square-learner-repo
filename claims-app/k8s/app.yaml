@@ -1,4 +1,6 @@
-# The claims app: 2 copies behind one Service.
+
+# The claims app: copies of ClaimDesk behind one Service.
+# The Deployment: keep 2 copies of the app running.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -15,9 +17,7 @@ spec:
     spec:
       containers:
         - name: claimdesk
-          # Your image in your registry (ECR). Put your AWS account ID in place of
-          # YOUR_ACCOUNT_ID (the class script does it with one sed command).
-          image: YOUR_ACCOUNT_ID.dkr.ecr.ap-south-1.amazonaws.com/dev/claimdesk:day1
+          image: 945752100047.dkr.ecr.us-east-1.amazonaws.com/dev/claimdesk:latest
           ports:
             - containerPort: 8000
           env:
@@ -31,7 +31,7 @@ spec:
                 secretKeyRef:
                   name: claimdesk-secret
                   key: DATABASE_URL
-            - name: ENABLE_CRASH_ENDPOINT   # class demo only
+            - name: ENABLE_CRASH_ENDPOINT
               value: "true"
 ---
 apiVersion: v1
