@@ -205,6 +205,7 @@ kubectl get all -n claimdesk
 - Pushed `945752100047.dkr.ecr.ap-south-2.amazonaws.com/dev/claimdesk:hyderabad-v1`.
 - Verified image digest `sha256:2d4d09236ad46754155994fba07ca1738a59072637e29ef19eb05d97a752dfb7`, size `64,556,750` bytes.
 - Nodes still need ECR pull permissions; preferred fix is an IAM instance profile (no credentials in image). This is not configured yet.
+- Instance-profile attempt (2026-12-18, user approved "do it"): all IAM writes were denied for IAM user `hasty` — `iam:CreateRole`, `iam:AttachRolePolicy`, `iam:CreateInstanceProfile`, `iam:AddRoleToInstanceProfile` (`AccessDenied`, no identity-based policy allows the action). No role, policy attachment or instance profile was created; EC2 associations were therefore not attempted.
 
 ## 10) Kubernetes Secret configuration
 Real secret `claimdesk-db-secret` created at runtime (never committed). `secret-template.yaml` uses placeholders only; `.gitignore` already ignores `claims-app/k8s/config.yaml` and `.env`. Do not print decoded secret.
