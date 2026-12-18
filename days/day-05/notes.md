@@ -261,8 +261,11 @@ Local (completed):
 - `python -m compileall ...`: passed.
 - `docker build -t claimdesk:hyderabad-v1 ./claims-app`: passed (`appuser`, non-root).
 - `pytest -q` against local throwaway Postgres: `4 passed`.
-- AWS credential check: `aws sts get-caller-identity --profile nithin --region ap-south-2` -> `NoCredentials`.
-- AWS profile config: `nithin` region=`us-east-2`, no credential source; no `~/.aws/credentials`.
+- AWS credential check (initial): `aws sts get-caller-identity --profile nithin --region ap-south-2` -> `NoCredentials`.
+- AWS profile config was corrected locally: `region=ap-south-2`, `output=json` for profile `nithin`.
+- AWS credentials were subsequently configured locally in `~/.aws/credentials` (outside this repo). `aws sts get-caller-identity` succeeds: Account `945752100047`, Arn `arn:aws:iam::945752100047:user/hasty`. No credential values are recorded here.
+- **Security note:** those access keys were shared in a chat transcript and must be rotated (deactivate/delete and create new) after the read-only phase. Do not reuse them long term.
+- That IAM user has **no identity-based permissions** beyond STS identity: `ec2:DescribeInstances`, `ec2:DescribeRegions`, `rds:DescribeDBInstances`, `ecr:DescribeRepositories`, `iam:GetUser` all returned `AccessDenied`/`UnauthorizedOperation`. AWS discovery is blocked until policies are attached or the EC2 instance profile is used.
 
 Kubernetes/AWS live (pending):
 - `kubectl get nodes -o wide`: _pending_
