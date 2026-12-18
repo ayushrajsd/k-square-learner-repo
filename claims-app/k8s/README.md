@@ -1,6 +1,6 @@
 ﻿# ClaimDesk on Hyderabad Kubernetes (ap-south-2) - Day 5
 
-This folder contains the **Day 5** Kubernetes manifests for deploying the existing ClaimDesk FastAPI app to the Hyderabad kubeadm cluster (EC2) with **AWS RDS PostgreSQL (Multi-AZ DB cluster)**, **HPA**, and **NetworkPolicies**.
+This folder contains the **Day 5** Kubernetes manifests for deploying the existing ClaimDesk FastAPI app to the Hyderabad kubeadm cluster (EC2) with a **managed Amazon Aurora PostgreSQL Serverless v2 database**, **HPA**, and **NetworkPolicies**.
 
 > Existing Day 1 manifests (`app.yaml`, `postgres.yaml`, `config.yaml`) are kept for history. **Do not use `postgres.yaml` for Day 5** (the database is RDS).
 
@@ -18,7 +18,7 @@ The existing app calls `init_db()` in its lifespan. If `DATABASE_URL` is unreach
 
 ## Prerequisites (verify before applying)
 - Kubernetes cluster Ready (master + worker), Calico working.
-- RDS PostgreSQL Multi-AZ DB cluster available in `ap-south-2` (writer endpoint known).
+- Managed Aurora PostgreSQL cluster available in `ap-south-2` (writer endpoint known).
 - RDS SG allows TCP 5432 **only** from Kubernetes node SG.
 - ECR image pushed to `ap-south-2` and nodes can pull it.
 - Metrics Server installed (for HPA).
@@ -36,16 +36,38 @@ Generate/use a strong password and create the secret at deploy time:
 read -s -p "DB password: " DB_PASS; echo
 RDS_WRITER_ENDPOINT="<your-rds-writer-endpoint>"
 kubectl -n claimdesk create secret generic claimdesk-db-secret \
-  --from-literal=DATABASE_URL="postgresql://claimdesk_app:${DB_PASS}@${RDS_WRITER_ENDPOINT}:5432/claimsdb?sslmode=require" \
+  --from-literal=DATABASE_URL="postgresql://claimdesk_app:${DB_PASS}@${RDS_WRITER_ENDPOINT}:5432/postgres?sslmode=require" \
   --dry-run=client -o yaml | kubectl apply -f -
 unset DB_PASS
 ```
 
-## 3) Update image and deploy
-Edit `deployment.yaml` image to your real account ID:
-`<ACCOUNT_ID>.dkr.ecr.ap-south-2.amazonaws.com/dev/claimdesk:hyderabad-v1`
+### 2b) Production secret sync from AWS Secrets Manager
+```bash
+(
+  set -euo pipefail
 
-Then apply:
+  DATABASE_URL=$(aws secretsmanager get-secret-value \
+    --secret-id claimdesk/database \
+    --query SecretString \
+    --output text | \
+    jq -er '.DATABASE_URL | select(type == "string" and length > 0)')
+
+  printf '%s' "$DATABASE_URL" | \
+    kubectl -n claimdesk create secret generic claimdesk-db-secret \
+      --from-file=DATABASE_URL=/dev/stdin \
+      --dry-run=client -o yaml | kubectl apply -f -
+)
+
+kubectl -n claimdesk rollout restart deployment/claimdesk
+kubectl -n claimdesk rollout status deployment/claimdesk --timeout=180s
+```
+The `DATABASE_URL` value is never printed to the terminal or stored in git.
+
+## 3) Deploy
+`deployment.yaml` already references the published ECR image:
+`945752100047.dkr.ecr.ap-south-2.amazonaws.com/dev/claimdesk:hyderabad-v1`
+
+Apply:
 ```bash
 kubectl apply -f claims-app/k8s/deployment.yaml
 kubectl apply -f claims-app/k8s/service.yaml
