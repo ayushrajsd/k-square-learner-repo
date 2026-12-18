@@ -1,0 +1,110 @@
+﻿# NetworkPolicies for ClaimDesk (namespace: claimdesk)
+#
+# IMPORTANT (RDS is outside the cluster):
+# - Standard Kubernetes NetworkPolicy does NOT support DNS names in egress rules.
+# - The RDS writer endpoint resolves to VPC private IPs that can change.
+# - This policy uses a NARROW egress allow to the VPC CIDR on TCP 5432 (port-scoped),
+#   which is safer than unrestricted egress and remains functional across endpoint IP
+#   changes, while relying on the dedicated RDS SG (inbound 5432 only from node SG)
+#   as the primary network control. Tighten to the exact RDS instance /32s if you pin
+#   addresses and document a refresh procedure.
+#
+# Before applying, verify/replace the VPC CIDR and node IPs with actual values:
+#   aws ec2 describe-vpcs --vpc-ids vpc-0a04b4bbaa8d13862 --region ap-south-2 --query 'Vpcs[0].CidrBlock' --output text
+#   aws ec2 describe-instances --region ap-south-2 --instance-ids i-073ed8b4e8688f8c1 i-0727abbec73f6b971 --query 'Reservations[].Instances[].PrivateIpAddress' --output text
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: claimdesk-default-deny
+  namespace: claimdesk
+spec:
+  podSelector:
+    matchLabels:
+      app: claimdesk
+  policyTypes:
+    - Ingress
+    - Egress
+
+---
+# Allow ingress to ClaimDesk only from:
+# - approved in-namespace client pods (label access=claimdesk-client) on TCP 8000
+# - kubelet/node health probes from the known node private IPs (TCP 8000)
+# (If you expose via an Ingress controller, add its namespace/pod selector explicitly.)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: claimdesk-allow-ingress
+  namespace: claimdesk
+spec:
+  podSelector:
+    matchLabels:
+      app: claimdesk
+  policyTypes:
+    - Ingress
+  ingress:
+    # Approved in-namespace test/client pods
+    - from:
+        - podSelector:
+            matchLabels:
+              access: claimdesk-client
+      ports:
+        - protocol: TCP
+          port: 8000
+    # Kubelet health/readiness/startup probes from node private IPs (known EC2 nodes).
+    - from:
+        - ipBlock:
+            cidr: 172.31.29.47/32
+        - ipBlock:
+            cidr: 172.31.22.215/32
+      ports:
+        - protocol: TCP
+          port: 8000
+    # OPTIONAL: allow ingress controller namespace (uncomment + set labels)
+    # - from:
+    #     - namespaceSelector:
+    #         matchLabels:
+    #           kubernetes.io/metadata.name: ingress-nginx
+    #       podSelector:
+    #         matchLabels:
+    #           app.kubernetes.io/name: ingress-nginx
+    #   ports:
+    #     - protocol: TCP
+    #       port: 8000
+
+---
+# Allow only required egress: DNS to kube-system CoreDNS + PostgreSQL (RDS) on 5432.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: claimdesk-allow-egress
+  namespace: claimdesk
+spec:
+  podSelector:
+    matchLabels:
+      app: claimdesk
+  policyTypes:
+    - Egress
+  egress:
+    # DNS resolution (CoreDNS/kube-dns)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # RDS PostgreSQL (private VPC CIDR, TCP 5432 only). See header note.
+    # Replace with actual VPC CIDR / tighter DB subnet CIDR / resolved /32s as appropriate.
+    - to:
+        - ipBlock:
+            cidr: 172.31.0.0/16
+      ports:
+        - protocol: TCP
+          port: 5432

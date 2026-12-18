@@ -1,0 +1,14 @@
+﻿# Non-secret ClaimDesk configuration for the Hyderabad (ap-south-2) deployment.
+# Applied to namespace: claimdesk
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: claimdesk-config
+  namespace: claimdesk
+  labels:
+    app.kubernetes.io/name: claimdesk
+    app.kubernetes.io/component: api
+data:
+  APP_ENV: "hyderabad"
+  # Keep crash demo endpoint disabled in the real deployment.
+  ENABLE_CRASH_ENDPOINT: "false"

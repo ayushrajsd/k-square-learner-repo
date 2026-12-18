@@ -1,0 +1,7 @@
+﻿apiVersion: v1
+kind: Namespace
+metadata:
+  name: claimdesk
+  labels:
+    app.kubernetes.io/name: claimdesk
+    app.kubernetes.io/part-of: claimdesk

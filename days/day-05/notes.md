@@ -1,0 +1,241 @@
+﻿# Day 5 — ClaimDesk on Hyderabad Kubernetes (ap-south-2) with RDS PostgreSQL, HPA and NetworkPolicies
+
+## Objective
+Deploy the **existing ClaimDesk application** (no new demo app) on a new EC2-backed kubeadm cluster in AWS `ap-south-2` (Hyderabad), connect it to a managed **RDS PostgreSQL Multi-AZ DB cluster**, implement **HPA**, **NetworkPolicies**, verify availability/DB/autoscaling/network isolation, document evidence, and prepare GitHub submission.
+
+**Status:** Phase 1/1B inspection and local Day-5 manifest preparation completed. Live AWS/node execution is currently **blocked by missing AWS credentials and no authenticated EC2 node access** (see `## Problems encountered`). No billable AWS resource was created. No cluster/Kubernetes resource was modified.
+
+---
+
+## 1) Region selection
+- Region: `ap-south-2` (Hyderabad).
+- Chosen because the assignment requires Hyderabad and the existing master/worker EC2 instances are in this region (`master` i-073ed8b4e8688f8c1 / `worker` i-0727abbec73f6b971).
+
+## 2) EC2 instance details (provided; live verification pending)
+| Role | Instance ID | Private IP | Public IP | OS | Size |
+|---|---|---|---|---|---|
+| master | i-073ed8b4e8688f8c1 | 172.31.29.47 | 16.113.30.50 | Ubuntu 24.04.5 LTS | 2 vCPU / 3.7 GiB |
+| worker | i-0727abbec73f6b971 | 172.31.22.215 | 16.113.111.253 | Ubuntu 24.04.5 LTS | 2 vCPU / 3.7 GiB |
+
+Constraint: reuse these instances; do not terminate/replace; do not touch Ohio cluster.
+
+## 3) VPC and subnet configuration (provided; live verification pending)
+- VPC: `vpc-0a04b4bbaa8d13862`
+- Subnet: `subnet-09450ef056653285c`
+- Security group: `sg-02fee16c8cb8b6d11`
+- Expected private node CIDR: `172.31.0.0/16` (verify with `aws ec2 describe-vpcs`).
+
+Planned verification (read-only):
+```bash
+aws ec2 describe-vpcs --region ap-south-2 --vpc-ids vpc-0a04b4bbaa8d13862 --query 'Vpcs[0].CidrBlock' --output text
+aws ec2 describe-subnets --region ap-south-2 --filters Name=vpc-id,Values=vpc-0a04b4bbaa8d13862 --output table
+aws ec2 describe-route-tables --region ap-south-2 --filters Name=vpc-id,Values=vpc-0a04b4bbaa8d13862
+aws ec2 describe-internet-gateways --region ap-south-2 --filters Name=attachment.vpc-id,Values=vpc-0a04b4bbaa8d13862
+aws ec2 describe-nat-gateways --region ap-south-2 --filter Name=vpc-id,Values=vpc-0a04b4bbaa8d13862
+aws ec2 describe-security-groups --region ap-south-2 --group-ids sg-02fee16c8cb8b6d11
+```
+
+## 4) Kubernetes installation / state
+**Inspected locally:** repository app code (FastAPI, psycopg, endpoints `/health`, `/ready`, `/info`, `/claims`), Dockerfile, tests and Day-1 k8s manifests.
+
+**Live node state:** not inspected (blocked: no AWS/node access). Do **not** assume cluster is uninitialized.
+
+**Local application verification (performed 2026-12-18, no AWS):**
+- `python -m compileall claims-app/app claims-app/scripts claims-app/tests` — passed.
+- `docker build -t claimdesk:hyderabad-v1 ./claims-app` — passed; resulting image ID `sha256:04d9c005...`; `Config.User=appuser` (non-root).
+- Local throwaway Postgres container (`postgres:16-alpine`) + `pytest -q` with `DATABASE_URL` set to that local test DB — **4 passed** (1 known Starlette deprecation warning). This validates the existing API/schema logic; it is **not** evidence of RDS/Kubernetes deployment.
+- Container startup behavior observed: `app.main` lifespan calls `init_db()`, so if the DB is unreachable the app exits during startup (existing behavior, preserved). Therefore both readiness and startup/liveness probes depend on DB availability; do not expect `/health` to answer when RDS is down.
+
+Provided tool versions (verify on nodes): kubeadm/kubelet/kubectl v1.38.0, containerd active, swap disabled, IP forwarding enabled.
+
+**Compatibility check (official docs, 2026-12-18):** Calico Open Source latest documented release is v3.33 and it is **tested against Kubernetes 1.35, 1.36 and 1.37**. Kubernetes 1.38 is newer than the tested list; "newer versions may also work", but not actively tested. Per the assignment rule, **do not initialize a 1.38 cluster until compatibility is resolved**. Preferred path: verify `apt-cache madison` on both nodes and align kubeadm/kubelet/kubectl to a 1.37.x patch (or another version in Calico's tested list) before `kubeadm init`; document the decision. Source: `https://docs.tigera.io/calico/latest/getting-started/kubernetes/requirements`.
+
+Cluster prerequisite commands (run on both nodes, read-only first):
+```bash
+hostnamectl; nproc; free -h; df -h /
+swapon --show; sysctl net.ipv4.ip_forward
+systemctl is-active containerd kubelet
+kubeadm version -o short; kubelet --version; kubectl version --client
+apt-cache madison kubeadm kubelet kubectl | head -n 30
+```
+
+Before init (master/worker only after prereq checks & compatibility verification):
+```bash
+sudo mkdir -p /etc/containerd
+containerd config default | sudo tee /etc/containerd/config.toml >/dev/null
+sudo sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/config.toml
+sudo systemctl restart containerd
+cat <<'EOF' | sudo tee /etc/modules-load.d/k8s.conf
+overlay
+br_netfilter
+EOF
+sudo modprobe overlay && sudo modprobe br_netfilter
+cat <<'EOF' | sudo tee /etc/sysctl.d/k8s.conf
+net.bridge.bridge-nf-call-iptables  = 1
+net.bridge.bridge-nf-call-ip6tables = 1
+net.ipv4.ip_forward                 = 1
+EOF
+sudo sysctl --system
+```
+
+## 5) Calico installation / CNI
+**Live status:** not inspected (blocked). Check:
+```bash
+ls -la /etc/cni/net.d/ 2>/dev/null; cat /etc/cni/net.d/* 2>/dev/null
+sudo -E kubectl get crd | grep calico
+sudo -E kubectl -n kube-system get pods -l k8s-app=calico-node -o wide
+```
+Install a **Calico version verified compatible** with the selected Kubernetes minor version. Use pod CIDR `192.168.0.0/16`. Use VXLAN where appropriate for AWS VPC; verify official docs before applying.
+
+## 6) RDS PostgreSQL architecture (planned; not created)
+Target: **RDS Multi-AZ DB cluster** in `ap-south-2` (1 writer + 2 readers across 3 AZs), private, no public access, encrypted, automated backups, port 5432, DB `claimsdb`, user `claimdesk_app`, cluster `claimdesk-pg-cluster`.
+
+Read-only discovery (not yet run due to no AWS auth):
+```bash
+aws sts get-caller-identity
+aws ec2 describe-availability-zones --region ap-south-2 --query 'AvailabilityZones[?State==`available`].ZoneName' --output table
+aws ec2 describe-subnets --region ap-south-2 --filters Name=vpc-id,Values=vpc-0a04b4bbaa8d13862 --output table
+aws rds describe-db-engine-versions --region ap-south-2 --engine postgres --query 'DBEngineVersions[].EngineVersion'
+aws rds describe-orderable-db-instance-options --region ap-south-2 --engine postgres --query 'OrderableDBInstanceOptions[].{Class:DBInstanceClass,Ver:EngineVersion,MultiAZ:MultiAZCapable,Storage:StorageType}' --output table
+```
+**Approval gate:** show engine version, writer/reader classes, storage, backup config, and estimated monthly cost, then ask for approval before any `create-*` RDS command. Never print passwords.
+
+## 7) Database security configuration (planned)
+- Dedicated RDS security group; inbound TCP 5432 **only** from node SG `sg-02fee16c8cb8b6d11`.
+- No public DB access; private subnet group spanning 3 AZs (prefer private subnets).
+- Encryption at rest enabled; automated backups enabled (retention per plan).
+- App uses `DATABASE_URL` with `?sslmode=require` from K8s Secret `claimdesk-db-secret`.
+
+## 8) Application deployment (manifests prepared locally)
+Files in `claims-app/k8s/`: `namespace.yaml`, `configmap.yaml`, `secret-template.yaml`, `deployment.yaml`, `service.yaml`, `hpa.yaml`, `network-policy.yaml`, `README.md`. Existing Day-1 files kept; not overwritten blindly.
+
+Key Deployment settings: 2 replicas, image `<ACCOUNT_ID>.dkr.ecr.ap-south-2.amazonaws.com/dev/claimdesk:hyderabad-v1` (edit account ID), env from ConfigMap + Secret, requests 100m/128Mi, limits 500m/512Mi, readiness `/ready`, liveness `/health`, startup `/health`, rolling update maxUnavailable=0/maxSurge=1, non-root UID 10001, dropped caps, seccomp RuntimeDefault.
+
+Apply (after secret/image/ECR prerequisites):
+```bash
+kubectl apply -f claims-app/k8s/namespace.yaml
+kubectl apply -f claims-app/k8s/configmap.yaml
+# create real secret at runtime (see claims-app/k8s/README.md)
+kubectl apply -f claims-app/k8s/deployment.yaml
+kubectl apply -f claims-app/k8s/service.yaml
+kubectl rollout status deployment/claimdesk -n claimdesk
+kubectl get all -n claimdesk
+```
+
+## 9) ECR image publishing (planned)
+Use actual account ID from STS. Commands:
+```bash
+aws ecr describe-repositories --region ap-south-2 --repository-names dev/claimdesk 2>/dev/null || \
+  aws ecr create-repository --repository-name dev/claimdesk --region ap-south-2
+aws ecr get-login-password --region ap-south-2 | docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.ap-south-2.amazonaws.com
+docker build -t claimdesk:hyderabad-v1 ./claims-app
+docker tag claimdesk:hyderabad-v1 <ACCOUNT_ID>.dkr.ecr.ap-south-2.amazonaws.com/dev/claimdesk:hyderabad-v1
+docker push <ACCOUNT_ID>.dkr.ecr.ap-south-2.amazonaws.com/dev/claimdesk:hyderabad-v1
+```
+Nodes must have ECR pull permissions (prefer IAM instance profile; no creds in image).
+
+## 10) Kubernetes Secret configuration
+Real secret `claimdesk-db-secret` created at runtime (never committed). `secret-template.yaml` uses placeholders only; `.gitignore` already ignores `claims-app/k8s/config.yaml` and `.env`. Do not print decoded secret.
+
+## 11) Metrics Server installation
+Verify official compatibility first, then install. Official releases page checked on 2026-12-18: latest Metrics Server is **v0.9.2** (Kubernetes dependencies v0.36.8). Use the pinned upstream manifest:
+```bash
+kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.9.2/components.yaml
+kubectl get deployment metrics-server -n kube-system
+kubectl top nodes
+kubectl top pods -n claimdesk
+```
+Do not apply HPA until `kubectl top` works. Avoid disabling kubelet TLS verification unless necessary and explicitly documented. Source: `https://github.com/kubernetes-sigs/metrics-server/releases`.
+
+## 12) HPA configuration
+`claims-app/k8s/hpa.yaml`: autoscaling/v2, CPU utilization 70%, min 2, max 4, scale-down stabilization 300s. Verify:
+```bash
+kubectl get hpa -n claimdesk
+kubectl describe hpa claimdesk-hpa -n claimdesk
+```
+
+## 13) NetworkPolicy configuration
+Default deny + explicit:
+- ingress from `access=claimdesk-client` in `claimdesk` namespace and known node IPs for probes (TCP 8000)
+- egress to kube-system `k8s-app=kube-dns` (UDP/TCP 53)
+- egress to VPC CIDR on TCP 5432 for RDS (standard NetworkPolicy cannot use DNS names; endpoint IPs can change; documented tradeoff)
+No unrestricted egress. Verify after apply:
+```bash
+kubectl get networkpolicy -n claimdesk
+kubectl describe networkpolicy -n claimdesk
+```
+
+## 14) Database connectivity / persistence testing (planned)
+```bash
+kubectl port-forward -n claimdesk service/claimdesk 8080:80
+curl http://localhost:8080/health
+curl http://localhost:8080/ready
+curl http://localhost:8080/info
+curl http://localhost:8080/claims
+curl -X POST http://localhost:8080/claims -H 'Content-Type: application/json' \
+  -d '{"policy_number":"MM-POL-90001","customer_name":"Test User","claim_type":"motor","amount":"1200.00","description":"day5 persistence test"}'
+# restart pod, re-read claim; do not delete real data
+```
+
+## 15) Self-healing test (planned)
+```bash
+kubectl get pods -n claimdesk
+kubectl delete pod <POD_NAME> -n claimdesk
+kubectl get pods -n claimdesk -w
+```
+
+## 16) Autoscaling test results
+**Not run yet (blocked).** Planned: temporary busybox/curl load-generator pod, watch `kubectl get hpa -n claimdesk -w`, `kubectl get pods -w`, `kubectl top pods -n claimdesk`; record actual CPU/replica numbers or node-capacity limits truthfully.
+
+## 17) Network isolation test results
+**Not run yet (blocked).** Planned:
+- allowed client pod (label `access=claimdesk-client`) -> `curl http://claimdesk:80/health` succeeds
+- unauthorized pod (no label) -> blocked
+- `nslookup kubernetes.default` works from ClaimDesk pod
+- `/ready` remains 200 and DB connectivity works.
+
+## 18) Problems encountered and solutions
+| Problem | Status / solution |
+|---|---|
+| AWS CLI has no credentials (`aws sts get-caller-identity` -> NoCredentials); profile `nithin` only has region `us-east-2`, no credential source | Blocker: configure/use an authorized AWS profile/SSO for ap-south-2 before AWS commands |
+| No SSH private key / SSM plugin / EC2 Instance Connect session available locally | Blocker: open EC2 Instance Connect sessions (ubuntu) or provide approved node access for inspection |
+| `kubectl` not runnable locally | Cluster commands must run on master via `sudo -E kubectl` (or configured admin host) |
+| Live cluster state unknown | Do not assume uninitialized; inspect `/etc/kubernetes/admin.conf`, systemd units and `kubectl get ...` first |
+| RDS/ECR existence unknown | Read-only discovery after AWS auth; RDS creation paused for cost approval |
+| NetworkPolicy cannot match DNS names for RDS | Use port-scoped VPC CIDR egress + RDS SG as primary control; document limitation |
+
+## 19) Final architecture (target)
+```
+Internet -> EC2 master/worker (SG: K8s ports private, SSH admin only)
+              |
+      kubeadm K8s cluster (Calico VXLAN, pod CIDR 192.168.0.0/16)
+        Namespace claimdesk:
+          Service(ClusterIP 80) -> Deployment(2..4 pods, non-root)
+                  |                    |
+             HPA (CPU 70%)        NetworkPolicies (default deny + explicit)
+                  |
+        ECR ap-south-2 image (node IAM pull)
+                  |
+    RDS PostgreSQL Multi-AZ DB cluster (private, 1 writer + 2 readers, SG 5432 from nodes only)
+```
+
+## 20) Evidence log (fill after live execution)
+Local (completed):
+- `python -m compileall ...`: passed.
+- `docker build -t claimdesk:hyderabad-v1 ./claims-app`: passed (`appuser`, non-root).
+- `pytest -q` against local throwaway Postgres: `4 passed`.
+- AWS credential check: `aws sts get-caller-identity --profile nithin --region ap-south-2` -> `NoCredentials`.
+- AWS profile config: `nithin` region=`us-east-2`, no credential source; no `~/.aws/credentials`.
+
+Kubernetes/AWS live (pending):
+- `kubectl get nodes -o wide`: _pending_
+- `kubectl get pods -A`: _pending_
+- `kubectl top nodes/pods`: _pending_
+- `kubectl get hpa -n claimdesk`: _pending_
+- `kubectl get networkpolicy -n claimdesk`: _pending_
+- API curl outputs: _pending_
+- HPA scale-up/down observations: _pending_
+- Network isolation test outputs: _pending_
+- Screenshots: none yet (do not invent).
+
+> Rule: do not record successful results until commands are actually run. Document failures and node capacity limits truthfully.

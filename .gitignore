@@ -4,3 +4,6 @@ __pycache__/
 .venv/
 .env
 claims-app/k8s/config.yaml
+claims-app/k8s/secret.yaml
+claims-app/k8s/claimdesk-db-secret.yaml
+claims-app/k8s/*secret*.local.yaml
