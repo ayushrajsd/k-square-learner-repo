@@ -11,7 +11,7 @@ Deploy the **existing ClaimDesk application** (no new demo app) on a new EC2-bac
 - Region: `ap-south-2` (Hyderabad).
 - Chosen because the assignment requires Hyderabad and the existing master/worker EC2 instances are in this region (`master` i-073ed8b4e8688f8c1 / `worker` i-0727abbec73f6b971).
 
-## 2) EC2 instance details (provided; live verification pending)
+## 2) EC2 instance details (live-verified 2026-12-18)
 | Role | Instance ID | Private IP | Public IP | OS | Size |
 |---|---|---|---|---|---|
 | master | i-073ed8b4e8688f8c1 | 172.31.29.47 | 16.113.30.50 | Ubuntu 24.04.5 LTS | 2 vCPU / 3.7 GiB |
@@ -19,13 +19,25 @@ Deploy the **existing ClaimDesk application** (no new demo app) on a new EC2-bac
 
 Constraint: reuse these instances; do not terminate/replace; do not touch Ohio cluster.
 
-## 3) VPC and subnet configuration (provided; live verification pending)
+Live AWS verification:
+- Both instances are `running`, type `c7i-flex.large`, in `subnet-09450ef056653285c`, `vpc-0a04b4bbaa8d13862`, SG `sg-02fee16c8cb8b6d11`, key pair `133kyepair`.
+- Both have **`IamInstanceProfile: null`** — no instance role; node-level AWS CLI cannot be used for discovery.
+
+## 3) VPC and subnet configuration (live-verified 2026-12-18)
 - VPC: `vpc-0a04b4bbaa8d13862`
 - Subnet: `subnet-09450ef056653285c`
 - Security group: `sg-02fee16c8cb8b6d11`
-- Expected private node CIDR: `172.31.0.0/16` (verify with `aws ec2 describe-vpcs`).
+- Verified VPC CIDR: `172.31.0.0/16` (default VPC).
+- Three subnets found, one per AZ, all with `MapPublicIpOnLaunch=true`:
+  - `subnet-08d368f830886ee6e` — `ap-south-2a` — `172.31.0.0/20`
+  - `subnet-08a9033a0c23ee438` — `ap-south-2b` — `172.31.32.0/20`
+  - `subnet-09450ef056653285c` — `ap-south-2c` — `172.31.16.0/20` (both EC2 nodes here)
+- Available AZs: `ap-south-2a`, `ap-south-2b`, `ap-south-2c`.
+- Route table `rtb-03e830b17b040990d`: local `172.31.0.0/16` + `0.0.0.0/0` via IGW `igw-0f0fab3e87ff9f5ec`.
+- No NAT gateway exists.
+- SG `sg-02fee16c8cb8b6d11` (default SG): inbound allow all from itself and `0.0.0.0/0`; outbound allow all. This permits VXLAN UDP 4789 between nodes, but also exposes SSH to the internet. Tightening it is a mutating change and needs explicit approval.
 
-Planned verification (read-only):
+Planned verification commands (read-only, already executed):
 ```bash
 aws ec2 describe-vpcs --region ap-south-2 --vpc-ids vpc-0a04b4bbaa8d13862 --query 'Vpcs[0].CidrBlock' --output text
 aws ec2 describe-subnets --region ap-south-2 --filters Name=vpc-id,Values=vpc-0a04b4bbaa8d13862 --output table
@@ -123,15 +135,23 @@ Install a **Calico version verified compatible** with the selected Kubernetes mi
 ## 6) RDS PostgreSQL architecture (planned; not created)
 Target: **RDS Multi-AZ DB cluster** in `ap-south-2` (1 writer + 2 readers across 3 AZs), private, no public access, encrypted, automated backups, port 5432, DB `claimsdb`, user `claimdesk_app`, cluster `claimdesk-pg-cluster`.
 
-Read-only discovery (not yet run due to no AWS auth):
-```bash
-aws sts get-caller-identity
-aws ec2 describe-availability-zones --region ap-south-2 --query 'AvailabilityZones[?State==`available`].ZoneName' --output table
-aws ec2 describe-subnets --region ap-south-2 --filters Name=vpc-id,Values=vpc-0a04b4bbaa8d13862 --output table
-aws rds describe-db-engine-versions --region ap-south-2 --engine postgres --query 'DBEngineVersions[].EngineVersion'
-aws rds describe-orderable-db-instance-options --region ap-south-2 --engine postgres --query 'OrderableDBInstanceOptions[].{Class:DBInstanceClass,Ver:EngineVersion,MultiAZ:MultiAZCapable,Storage:StorageType}' --output table
-```
-**Approval gate:** show engine version, writer/reader classes, storage, backup config, and estimated monthly cost, then ask for approval before any `create-*` RDS command. Never print passwords.
+Read-only discovery completed 2026-12-18:
+- `aws rds describe-db-instances --region ap-south-2` -> `[]` (no existing DB instances).
+- `aws rds describe-db-clusters --region ap-south-2` -> `[]` (no existing DB clusters).
+- Available PostgreSQL versions include `17.12` and `18.7`; proposed version is **17.12** (stable, supported).
+- `aws rds describe-orderable-db-instance-options --engine postgres --engine-version 17.12` in this region/account: classes with `SupportsClusters=true` are only `db.m6gd.large` / `db.m6gd.xlarge` / `db.m6gd.2xlarge` / `db.m6gd.4xlarge` / `db.m6gd.8xlarge` / `db.m6gd.12xlarge` / `db.m6gd.16xlarge`. All support Multi-AZ, gp3 and encryption; gp3 min 20 GB.
+- Public AWS Price List file for `ap-south-2` (fetched 2026-12-18, no AWS credentials required):
+  - `db.m6gd.large`, deployment `Multi-AZ (readable standbys)`: **$0.81 per instance-hour**.
+  - gp3 storage for `Multi-AZ (readable standbys)` PostgreSQL: **$0.393 per GB-month**.
+- Proposed configuration for approval:
+  - Engine: PostgreSQL **17.12**
+  - Deployment: Multi-AZ DB cluster, 3 instances (`db.m6gd.large` writer + 2 readers) across `ap-south-2a/b/c`
+  - Storage: gp3 **20 GB** (minimum supported; encryption enabled)
+  - Backups: automated backups enabled, retention 7 days; backup storage free up to provisioned storage, billed only beyond that
+  - Network: private (no public IP), SG inbound 5432 only from `sg-02fee16c8cb8b6d11`
+  - Estimated on-demand cost (730 h/month): compute `3 x 0.81 x 730 = $1,773.90`; storage `20 x 0.393 = $7.86`; **total ~$1,781.76/month** before tax, excluding data transfer and any backup beyond the free allowance.
+
+**Approval gate:** the above must be explicitly approved before creating the DB subnet group, RDS cluster, instances, or SG rules. Never print passwords.
 
 ## 7) Database security configuration (planned)
 - Dedicated RDS security group; inbound TCP 5432 **only** from node SG `sg-02fee16c8cb8b6d11`.
@@ -267,7 +287,17 @@ Local (completed):
 - **Security note:** those access keys were shared in a chat transcript and must be rotated (deactivate/delete and create new) after the read-only phase. Do not reuse them long term.
 - That IAM user has **no identity-based permissions** beyond STS identity: `ec2:DescribeInstances`, `ec2:DescribeRegions`, `rds:DescribeDBInstances`, `ecr:DescribeRepositories`, `iam:GetUser` all returned `AccessDenied`/`UnauthorizedOperation`. AWS discovery is blocked until policies are attached or the EC2 instance profile is used.
 
+AWS live (completed 2026-12-18):
+- `aws sts get-caller-identity`: Account `945752100047`, user `hasty`.
+- `aws ec2 describe-instances`: both nodes running, `c7i-flex.large`, same subnet/SG, no IAM instance profile.
+- `aws ec2 describe-vpcs/subnets/azs/route-tables/igw/nat-gateways`: default VPC `172.31.0.0/16`, 3 public subnets (one per AZ), IGW, no NAT.
+- `aws ec2 describe-security-groups`: SG `sg-02fee16c8cb8b6d11` allows all inbound from itself and `0.0.0.0/0`, all outbound.
+- `aws rds describe-db-instances/db-clusters`: both empty.
+- RDS engine/orderable options and ap-south-2 price list: captured above.
+- `aws ecr describe-repositories`: still **AccessDenied** because of the IAM permissions boundary; needs admin fix before ECR repo creation.
+
 Kubernetes/AWS live (pending):
+- Master cluster CIDR / containerd SystemdCgroup check: _pending_
 - `kubectl get nodes -o wide`: _pending_
 - `kubectl get pods -A`: _pending_
 - `kubectl top nodes/pods`: _pending_
