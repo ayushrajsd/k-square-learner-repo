@@ -163,7 +163,10 @@ Read-only discovery completed 2026-12-18:
 - Alternatives evaluated read-only (not created):
   - `aurora-postgresql` is listed by the free-plan restriction as the only allowed cluster engine type. Orderable options exist for `db.t3.medium`, `db.t3.large`, `db.t4g.*`, `db.r5.*`, `db.r6g.*`, `db.r7g.*`, `db.r8g.*` and Serverless v2.
   - Public ap-south-2 price list: Aurora PostgreSQL `db.t3.medium` **$0.118/instance-hour**, `db.r6g.large` **$0.294/instance-hour**, storage **$0.11/GB-month**, I/O **$0.22 per 1M requests**, backup storage free up to 100% of cluster storage then **$0.023/GB-month**.
-  - Indicative 3-instance, 20 GB Aurora estimate (not approved): `db.t3.medium` `3 x 0.118 x 730 + 20 x 0.11 = ~$260.62/month`; `db.r6g.large` `3 x 0.294 x 730 + 20 x 0.11 = ~$646.06/month`; both exclude I/O, data transfer and tax. Exact eligibility must be confirmed by the create call; no Aurora cluster has been created.
+  - Indicative 3-instance, 20 GB Aurora estimate (not approved): `db.t3.medium` `3 x 0.118 x 730 + 20 x 0.11 = ~$260.62/month`; `db.r6g.large` `3 x 0.294 x 730 + 20 x 0.11 = ~$646.06/month`; both exclude I/O, data transfer and tax.
+  - Attempted `create-db-cluster` with `aurora-postgresql` 17.11, full configuration, VPC subnet group, SG, 3 AZs and the locally generated password. It failed with `FreeTierRestrictionError`: **free plan accounts require `WithExpressConfiguration`**.
+  - Official AWS free-tier page confirms Aurora PostgreSQL free tier supports **only express configuration** (Serverless v2), max **4 ACUs/cluster**, max **1 GB storage/cluster**, max **2 clusters and 2 instances per account**. Therefore neither provisioned `db.t3.medium` nor 1 writer + 2 readers is possible on this account plan.
+  - Verified no cluster was created by the failed call (`describe-db-clusters --db-cluster-identifier claimdesk-pg-cluster` -> `DBClusterNotFoundFault`). No Aurora cluster has been created.
 
 ## 7) Database security configuration (planned)
 - Dedicated RDS security group; inbound TCP 5432 **only** from node SG `sg-02fee16c8cb8b6d11`.
