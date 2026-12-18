@@ -50,6 +50,17 @@ Provided tool versions (verify on nodes): kubeadm/kubelet/kubectl v1.38.0, conta
 
 **Compatibility check (official docs, 2026-12-18):** Calico Open Source latest documented release is v3.33 and it is **tested against Kubernetes 1.35, 1.36 and 1.37**. Kubernetes 1.38 is newer than the tested list; "newer versions may also work", but not actively tested. Per the assignment rule, **do not initialize a 1.38 cluster until compatibility is resolved**. Preferred path: verify `apt-cache madison` on both nodes and align kubeadm/kubelet/kubectl to a 1.37.x patch (or another version in Calico's tested list) before `kubeadm init`; document the decision. Source: `https://docs.tigera.io/calico/latest/getting-started/kubernetes/requirements`.
 
+**Worker node live inspection (2026-12-18, from EC2 Instance Connect output):**
+- Host: `ip-172-31-22-215`, private IP `172.31.22.215`.
+- Ubuntu 24.04.5 LTS, kernel `7.0.0-1021-aws`.
+- `swapoff` confirmed: `swapon --show` empty.
+- `net.ipv4.ip_forward = 1`.
+- `containerd` active.
+- Initially kubeadm/kubelet/kubectl `v1.38.0`; `apt-cache madison` initially offered only `1.38.0-1.1`.
+- The Kubernetes apt repo was changed from `/v1.38/` to `/v1.37/` and the three packages were downgraded with `--allow-downgrades` to `1.37.4-1.1`. Verified after downgrade: `kubeadm v1.37.4`, `kubelet v1.37.4`, `kubectl v1.37.4`; packages held.
+- This version is inside Calico v3.33's tested range.
+- Master version/state still pending verification. Both nodes must be aligned before cluster initialization.
+
 Cluster prerequisite commands (run on both nodes, read-only first):
 ```bash
 hostnamectl; nproc; free -h; df -h /
@@ -201,6 +212,8 @@ kubectl get pods -n claimdesk -w
 | No SSH private key / SSM plugin / EC2 Instance Connect session available locally | Blocker: open EC2 Instance Connect sessions (ubuntu) or provide approved node access for inspection |
 | `kubectl` not runnable locally | Cluster commands must run on master via `sudo -E kubectl` (or configured admin host) |
 | Live cluster state unknown | Do not assume uninitialized; inspect `/etc/kubernetes/admin.conf`, systemd units and `kubectl get ...` first |
+| Worker only partially inspected; master output not yet provided | Need full master Instance Connect output before any cluster decision |
+| Worker packages manually downgraded to 1.37.4 while master version unknown | Must verify and align master to 1.37.4 before any kubeadm init/join; do not proceed on mismatched versions |
 | RDS/ECR existence unknown | Read-only discovery after AWS auth; RDS creation paused for cost approval |
 | NetworkPolicy cannot match DNS names for RDS | Use port-scoped VPC CIDR egress + RDS SG as primary control; document limitation |
 
