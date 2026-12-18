@@ -171,7 +171,11 @@ Read-only discovery completed 2026-12-18:
   - Express configuration rejected `--database-name` and `--master-user-password`; both were removed. The cluster was created with IAM auth and default database, as required by express configuration.
   - Created cluster details (at creation time): engine `aurora-postgresql` `17.9`, status `creating`, `db.serverless` writer `claimdesk-pg-cluster-instance-1` in `ap-south-2c`; endpoints `claimdesk-pg-cluster.cluster-cfucuaq82hl6.ap-south-2.rds.amazonaws.com` (writer) and `claimdesk-pg-cluster.cluster-ro-cfucuaq82hl6.ap-south-2.rds.amazonaws.com` (reader), port 5432.
   - VPC move was still in progress at last check: `VPCNetworkingEnabled=true`, `InternetAccessGatewayEnabled=true`, `PendingModifiedValues={VPCNetworkingEnabled:true, InternetAccessGatewayEnabled:false}`. Do not treat the cluster as private until `InternetAccessGatewayEnabled=false`.
-  - `StorageEncrypted` currently reports `false` even though AWS docs state express-configuration clusters are encrypted with an AWS/RDS service-managed key; verify and document after the cluster is available.
+  - `StorageEncrypted` currently reports `false` even though AWS docs state express-configuration clusters are encrypted with an AWS/RDS service-managed key; DB instances report `StorageEncryptionType=sse-rds`. This discrepancy is documented rather than assumed away.
+  - Verified cluster is private: `Status=available`, `VPCNetworkingEnabled=true`, `InternetAccessGatewayEnabled=false`, `DBSubnetGroup=claimdesk-db-subnets`, endpoints `claimdesk-pg-cluster.cluster-cfucuaq82hl6.ap-south-2.rds.amazonaws.com` (writer) and `claimdesk-pg-cluster.cluster-ro-cfucuaq82hl6.ap-south-2.rds.amazonaws.com` (reader), port 5432.
+  - Added free-tier reader `claimdesk-pg-reader-1` (`db.serverless`, `ap-south-2a`) alongside writer `claimdesk-pg-cluster-instance-1` (`ap-south-2c`); both are private (`PubliclyAccessible=false`). This is the 2-instance maximum for the free plan, not the originally requested 3 instances.
+  - After the cluster moved into the VPC, changed master authentication from IAM-only to password auth using the locally stored 24-character password (`modify-db-cluster --master-user-authentication-type password --master-user-password ... --apply-immediately`); password was not printed. At last check cluster status was `resetting-master-credentials`.
+  - Express configuration could not create `claimsdb` at cluster creation. The app will use the default `postgres` database unless a database is created later from an authorized node; this is a documented deviation from the earlier DB-name plan.
 
 ## 7) Database security configuration (planned)
 - Dedicated RDS security group; inbound TCP 5432 **only** from node SG `sg-02fee16c8cb8b6d11`.
@@ -195,17 +199,12 @@ kubectl rollout status deployment/claimdesk -n claimdesk
 kubectl get all -n claimdesk
 ```
 
-## 9) ECR image publishing (planned)
-Use actual account ID from STS. Commands:
-```bash
-aws ecr describe-repositories --region ap-south-2 --repository-names dev/claimdesk 2>/dev/null || \
-  aws ecr create-repository --repository-name dev/claimdesk --region ap-south-2
-aws ecr get-login-password --region ap-south-2 | docker login --username AWS --password-stdin <ACCOUNT_ID>.dkr.ecr.ap-south-2.amazonaws.com
-docker build -t claimdesk:hyderabad-v1 ./claims-app
-docker tag claimdesk:hyderabad-v1 <ACCOUNT_ID>.dkr.ecr.ap-south-2.amazonaws.com/dev/claimdesk:hyderabad-v1
-docker push <ACCOUNT_ID>.dkr.ecr.ap-south-2.amazonaws.com/dev/claimdesk:hyderabad-v1
-```
-Nodes must have ECR pull permissions (prefer IAM instance profile; no creds in image).
+## 9) ECR image publishing (completed 2026-12-18, with explicit approval)
+- Created repository `dev/claimdesk` in `ap-south-2` with scan-on-push and AES256 encryption.
+- `docker build -t claimdesk:hyderabad-v1 ./claims-app` — passed; image remains non-root (`appuser`).
+- Pushed `945752100047.dkr.ecr.ap-south-2.amazonaws.com/dev/claimdesk:hyderabad-v1`.
+- Verified image digest `sha256:2d4d09236ad46754155994fba07ca1738a59072637e29ef19eb05d97a752dfb7`, size `64,556,750` bytes.
+- Nodes still need ECR pull permissions; preferred fix is an IAM instance profile (no credentials in image). This is not configured yet.
 
 ## 10) Kubernetes Secret configuration
 Real secret `claimdesk-db-secret` created at runtime (never committed). `secret-template.yaml` uses placeholders only; `.gitignore` already ignores `claims-app/k8s/config.yaml` and `.env`. Do not print decoded secret.
