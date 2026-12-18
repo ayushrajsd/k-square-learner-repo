@@ -59,7 +59,29 @@ Provided tool versions (verify on nodes): kubeadm/kubelet/kubectl v1.38.0, conta
 - Initially kubeadm/kubelet/kubectl `v1.38.0`; `apt-cache madison` initially offered only `1.38.0-1.1`.
 - The Kubernetes apt repo was changed from `/v1.38/` to `/v1.37/` and the three packages were downgraded with `--allow-downgrades` to `1.37.4-1.1`. Verified after downgrade: `kubeadm v1.37.4`, `kubelet v1.37.4`, `kubectl v1.37.4`; packages held.
 - This version is inside Calico v3.33's tested range.
-- Master version/state still pending verification. Both nodes must be aligned before cluster initialization.
+- Master version/state verified later: also `v1.37.4`, so both nodes are aligned.
+
+**Master node live inspection (2026-12-18, from EC2 Instance Connect output):**
+- Host: `ip-172-31-29-47`, private IP `172.31.29.47/20`, gateway `172.31.16.1`.
+- Ubuntu 24.04.5 LTS, kernel `7.0.0-1021-aws`, `c7i-flex.large`, 2 vCPU / 3.7 GiB RAM.
+- Swap disabled; IP forwarding and bridge netfilter sysctls enabled; `br_netfilter` and `overlay` loaded.
+- `containerd` active and `kubelet` active.
+- kubeadm/kubelet/kubectl all `v1.37.4`; packages available from `/v1.37` repo.
+- **Cluster already initialized** (contrary to earlier assumption):
+  - `/etc/kubernetes/admin.conf` present.
+  - Static pods present: `etcd`, `kube-apiserver`, `kube-controller-manager`, `kube-scheduler`.
+  - `kubectl get nodes`: master `NotReady`, role `control-plane`, `v1.37.4`.
+  - Control-plane pods Running; CoreDNS pods Pending; kube-proxy Running.
+  - `kubectl cluster-info` succeeds.
+  - No Calico CRDs or `calico-node` pods found.
+- Root cause of `NotReady`: kubelet log repeatedly reports `NetworkPluginNotReady message:Network plugin returns error: cni plugin not initialized`; `/etc/cni/net.d/` is empty. **CNI installation is required; do not re-run `kubeadm init`.**
+
+**Worker node live inspection continued (2026-12-18):**
+- kubeadm/kubelet/kubectl all `v1.37.4`; packages available from `/v1.37` repo.
+- `containerd` active; `kubelet` **inactive/dead**.
+- No `/etc/kubernetes/kubelet.conf`, no `/var/lib/kubelet/config.yaml`, no `/etc/kubernetes/pki`; `ADMIN_CONF_MISSING`.
+- `/etc/cni/net.d/` empty.
+- Worker is **not joined** to the cluster; join is required after CNI is installed.
 
 Cluster prerequisite commands (run on both nodes, read-only first):
 ```bash
@@ -212,8 +234,10 @@ kubectl get pods -n claimdesk -w
 | No SSH private key / SSM plugin / EC2 Instance Connect session available locally | Blocker: open EC2 Instance Connect sessions (ubuntu) or provide approved node access for inspection |
 | `kubectl` not runnable locally | Cluster commands must run on master via `sudo -E kubectl` (or configured admin host) |
 | Live cluster state unknown | Do not assume uninitialized; inspect `/etc/kubernetes/admin.conf`, systemd units and `kubectl get ...` first |
-| Worker only partially inspected; master output not yet provided | Need full master Instance Connect output before any cluster decision |
-| Worker packages manually downgraded to 1.37.4 while master version unknown | Must verify and align master to 1.37.4 before any kubeadm init/join; do not proceed on mismatched versions |
+| Master/worker versions were initially 1.38.0 but both are now 1.37.4 | Resolved; versions aligned and within Calico v3.33 tested range |
+| Cluster already initialized on master, but node is NotReady because no CNI is installed | Install Calico; do not re-run kubeadm init or reset |
+| Worker not joined; kubelet inactive and no kubeadm config | Generate join command from master and join worker after Calico is ready |
+| `crictl info | grep SystemdCgroup` produced no visible match on both nodes | Verify directly in `/etc/containerd/config.toml` before creating workloads |
 | RDS/ECR existence unknown | Read-only discovery after AWS auth; RDS creation paused for cost approval |
 | NetworkPolicy cannot match DNS names for RDS | Use port-scoped VPC CIDR egress + RDS SG as primary control; document limitation |
 
