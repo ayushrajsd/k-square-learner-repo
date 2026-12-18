@@ -151,7 +151,19 @@ Read-only discovery completed 2026-12-18:
   - Network: private (no public IP), SG inbound 5432 only from `sg-02fee16c8cb8b6d11`
   - Estimated on-demand cost (730 h/month): compute `3 x 0.81 x 730 = $1,773.90`; storage `20 x 0.393 = $7.86`; **total ~$1,781.76/month** before tax, excluding data transfer and any backup beyond the free allowance.
 
-**Approval gate:** the above must be explicitly approved before creating the DB subnet group, RDS cluster, instances, or SG rules. Never print passwords.
+**Approval gate:** the above was explicitly approved by the user on 2026-12-18. Never print passwords.
+
+**Creation attempts (2026-12-18):**
+- Created DB subnet group `claimdesk-db-subnets` with subnets in `ap-south-2a/b/c` — succeeded.
+- Created security group `sg-0e1256149a6809142` (`claimdesk-rds-sg`) in the existing VPC with inbound TCP 5432 from `sg-02fee16c8cb8b6d11` — succeeded.
+- Generated a 24-character master password locally; stored only in a temp file outside the repo; never printed or committed.
+- `create-db-cluster` with `--backup-retention-period 7` failed: `FreeTierRestrictionError` — free-tier backup retention maximum exceeded.
+- Retried with `--backup-retention-period 1` and engine `postgres` failed: `FreeTierRestrictionError` — **free plan accounts only allow `aurora-postgresql` cluster engine type**.
+- **Blocked:** the account plan does not permit an Amazon RDS for PostgreSQL Multi-AZ DB cluster. Need either an account plan upgrade or explicit approval to change the engine to Aurora PostgreSQL. Do not create Aurora without re-approval because it changes the approved plan and cost.
+- Alternatives evaluated read-only (not created):
+  - `aurora-postgresql` is listed by the free-plan restriction as the only allowed cluster engine type. Orderable options exist for `db.t3.medium`, `db.t3.large`, `db.t4g.*`, `db.r5.*`, `db.r6g.*`, `db.r7g.*`, `db.r8g.*` and Serverless v2.
+  - Public ap-south-2 price list: Aurora PostgreSQL `db.t3.medium` **$0.118/instance-hour**, `db.r6g.large` **$0.294/instance-hour**, storage **$0.11/GB-month**, I/O **$0.22 per 1M requests**, backup storage free up to 100% of cluster storage then **$0.023/GB-month**.
+  - Indicative 3-instance, 20 GB Aurora estimate (not approved): `db.t3.medium` `3 x 0.118 x 730 + 20 x 0.11 = ~$260.62/month`; `db.r6g.large` `3 x 0.294 x 730 + 20 x 0.11 = ~$646.06/month`; both exclude I/O, data transfer and tax. Exact eligibility must be confirmed by the create call; no Aurora cluster has been created.
 
 ## 7) Database security configuration (planned)
 - Dedicated RDS security group; inbound TCP 5432 **only** from node SG `sg-02fee16c8cb8b6d11`.
