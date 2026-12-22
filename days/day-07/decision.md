@@ -1,24 +1,54 @@
-# Decision: commit, change or stop
+# Decision memo: what should we build next?
 
-Write this for the COO. She has five minutes. Start with the answer.
+## 1. Recommendation
 
-1. **My recommendation (one word: commit, change or stop), and the reason in one sentence:**
+**CHANGE**
 
-2. **What the handler showed us:** two things that worked, and the one that must change first.
+The prototype demonstrates a useful claims-handling workflow, but it needs improvements before it can be used in the real company. Testing identified issues with bill amount verification, supervisor approval status and policy waiting-period visibility.
 
-3. **Three checks before we spend money** (answer each in one line, or write who you would ask)
-   - Is faster claims handling one of the company's top 5 priorities?
-   - Can the COO approve what we need, such as the new supervisor rule, or is it someone else's decision?
-   - Are we fixing the real bottleneck, the part that slows everything down? (Day 6: how much of the time is work, and how much is waiting?)
+## 2. What works and what must change
 
-4. **The outcome statement.** Fill in: *Reduce* ____ *from* ____ *to* ____ *for* ____ *by* ____ *, without* ____.
+**What works:**
+- Claims are grouped by readiness and waiting time.
+- Missing documents are clearly identified.
+- Claims with incomplete documents cannot be approved or rejected.
+- Claims up to Rs 1,00,000 can be approved or rejected by the handler.
+- Claims above Rs 1,00,000 can be sent to the supervisor.
 
-   Help with the numbers, from your Day 6 log, for claims without missing documents:
-   - Today: 193 minutes.
-   - No retyping: 17 minutes less.
-   - No supervisor on claims of Rs 1 lakh or less: about 41 minutes less on average (about 49 minutes on 131 of the 156 claims).
-   - 193 - 17 - 41 = about **135 minutes**. A careful promise leaves a little room.
+**What must change:**
+- Verify claimed amounts against actual bill amounts and highlight mismatches.
+- Do not imply a claim is approved while an amount mismatch remains unresolved.
+- Display critical policy restrictions, including waiting periods, prominently on the decision screen.
+- Ensure supervisor actions update the claim status correctly.
 
-5. **What the first real version must do:** three rules from your feedback log (one if you are short of time).
+## 3. Who needs to answer what?
 
-6. **What is not built yet:** what the prototype only pretends to do.
+- **COO / Business Strategy:** Confirm whether the proposed reduction in claims handling time is a suitable business target.
+- **Claims Operations Head:** Confirm the approval rules, supervisor workflow and handling of amount mismatches.
+- **Senior Claims Handlers:** Test whether the screens are clear and whether important policy restrictions are easy to identify.
+- **IT / Product Team:** Confirm how document verification, policy checks and status updates will work in the real system.
+
+## 4. The outcome we are working towards
+
+Reduce claims handling time from 193 minutes to approximately 140 minutes for claims without missing documents by the first pilot review, without reducing accuracy or bypassing required approvals.
+
+This is a proposed target based on the Day 6 estimates, not a measured production result.
+
+## 5. What the first real version must do
+
+1. Show complete claims first, prioritising the oldest waiting claim.
+2. Compare the claimed amount with the actual bill amount and highlight any mismatch.
+3. Prevent approval when required documents are missing.
+4. Send claims above Rs 1,00,000 to the supervisor for final approval.
+5. Display critical policy restrictions and waiting periods before a handler makes a decision.
+6. Maintain accurate claim statuses throughout the workflow.
+
+## 6. What this prototype does not prove
+
+- It uses made-up claim data, not real customer records.
+- It does not connect to actual company systems or payment services.
+- AI document extraction and verification are simulated.
+- Supervisor approval is simulated.
+- The estimated time savings have not been validated in a real claims operation.
+
+**Final decision:** CHANGE the prototype based on the handler feedback before considering a real pilot.
